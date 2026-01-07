@@ -1,0 +1,91 @@
+services:
+  nuvio:
+    build:
+      context: .
+      target: runner
+      args:
+        NUVIO_REPO: ${NUVIO_REPO:-https://github.com/tapframe/NuvioStreamsAddon.git}
+        NUVIO_REF: ${NUVIO_REF:-master}
+    image: nuvio-streams-addon:local
+    container_name: nuvio
+    hostname: nuvio
+    init: true
+    ports:
+      - "7000:7000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+    restart: unless-stopped
+    # networks:
+    #   - nuvio_net
+
+  caddy:
+    image: caddy:latest
+    container_name: caddy
+    depends_on:
+      - nuvio
+    # ports:
+    #   - "80:80"
+    #   - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # - caddy_data:/data
+      # - caddy_config:/config
+    restart: unless-stopped
+    # networks:
+    #   - nuvio_net
+    #   - tailscale_net
+
+  tailscale:
+    image: tailscale/tailscale:stable
+    container_name: tailscale
+    hostname: nuvio
+    init: true
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      TS_HOSTNAME: ${TS_HOSTNAME:-nuvio}
+    volumes:
+      - tailscale_data:/var/lib/tailscale
+      - /dev/net/tun:/dev/net/tun
+    tmpfs:
+      - /run/tailscale
+      - /var/run
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    restart: unless-stopped
+    depends_on:
+      - nuvio
+    # networks:
+    #   - tailscale_net
+    #   - nuvio_net
+    # command: >
+    #   sh -c "
+    #   set -euo pipefail
+    #   tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/var/run/tailscale/tailscaled.sock &
+    #   pid=$$!
+    #   until tailscale status >/dev/null 2>&1; do sleep 0.5; done
+    #   tailscale up --hostname=$$TS_HOSTNAME --authkey=$$TS_AUTHKEY
+    #   tailscale funnel --bg http://nuvio:7000
+    #   wait $$pid
+    #   "
+    command: >
+      sh -c "
+      tailscaled &
+      sleep 5 &&
+      tailscale up --hostname=nuvio &&
+      tailscale funnel --bg http://caddy:80 &&
+      tail -f /dev/null
+      "
+
+# networks:
+#   nuvio_net:
+#   tailscale_net:
+
+volumes:
+  tailscale_data:
+  # caddy_data:
+  # caddy_config:
