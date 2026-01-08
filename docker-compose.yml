@@ -17,25 +17,15 @@ services:
     environment:
       NODE_ENV: production
     restart: unless-stopped
-    # networks:
-    #   - nuvio_net
 
   caddy:
     image: caddy:latest
     container_name: caddy
     depends_on:
       - nuvio
-    # ports:
-    #   - "80:80"
-    #   - "443:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      # - caddy_data:/data
-      # - caddy_config:/config
     restart: unless-stopped
-    # networks:
-    #   - nuvio_net
-    #   - tailscale_net
 
   tailscale:
     image: tailscale/tailscale:stable
@@ -59,33 +49,14 @@ services:
     restart: unless-stopped
     depends_on:
       - nuvio
-    # networks:
-    #   - tailscale_net
-    #   - nuvio_net
-    # command: >
-    #   sh -c "
-    #   set -euo pipefail
-    #   tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/var/run/tailscale/tailscaled.sock &
-    #   pid=$$!
-    #   until tailscale status >/dev/null 2>&1; do sleep 0.5; done
-    #   tailscale up --hostname=$$TS_HOSTNAME --authkey=$$TS_AUTHKEY
-    #   tailscale funnel --bg http://nuvio:7000
-    #   wait $$pid
-    #   "
     command: >
       sh -c "
       tailscaled &
       sleep 5 &&
-      tailscale up --hostname=nuvio &&
+      tailscale up --hostname=$$TS_HOSTNAME --authkey=$$TS_AUTHKEY &&
       tailscale funnel --bg http://caddy:80 &&
       tail -f /dev/null
       "
 
-# networks:
-#   nuvio_net:
-#   tailscale_net:
-
 volumes:
   tailscale_data:
-  # caddy_data:
-  # caddy_config:
